@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Volume.fun — Onboarding</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Volume mark (path from the Figma logo asset, assets/ui/logo.svg) so it can be recoloured -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="vf-mark" viewBox="0 0 40 40">
+      <path fill="currentColor" d="M33.5605 15.3597L30.5262 10.261C29.8911 9.19491 28.7506 8.54274 27.5195 8.54274H22.3749C21.1533 8.54274 20.0195 9.1853 19.3815 10.2397L17.7953 12.7778C17.5378 13.2032 17.5378 13.7387 17.7953 14.1641L20.3709 18.4216C20.883 19.2677 22.0978 19.2677 22.61 18.4216L26.7404 11.6782C27.2067 10.9073 28.3158 10.9112 28.7763 11.6859L31.5474 16.3418C31.7754 16.7239 31.7754 17.2024 31.5474 17.5844L25.5398 27.6786C25.0821 28.4475 23.9817 28.4514 23.5182 27.6863L12.3097 9.15634C11.7652 8.25622 10.4626 8.28804 9.96198 9.2142L6.1333 16.2936C5.94735 16.637 5.95684 17.0538 6.15617 17.3886L13.3272 29.3997C14.1053 30.7031 15.5004 31.5 17.0061 31.5H23.4009C24.9057 31.5 26.2998 30.7041 27.0789 29.4016L33.5577 18.5637C34.146 17.5786 34.1479 16.3457 33.5605 15.3597Z"/>
+    </symbol>
+  </svg>
+
+  <main class="onboarding" id="onboarding">
+    <!-- The 3D scene: both versions are built into this one layer by main.js -->
+    <div class="stage" aria-hidden="true">
+      <div class="world" data-world>
+        <div class="layer layer--scene" id="scene"></div>
+      </div>
+    </div>
+
+    <!-- Light falloff behind the copy (Figma: radial #eaeaea over #e0e0e0) -->
+    <div class="fog" aria-hidden="true"></div>
+
+    <!-- Main UI (Figma 488:8243) -->
+    <section class="hero" id="hero">
+      <div class="hero__copy">
+        <h1 class="hero__title">Trade Volume.<br>Climb the board.<br>Split the Pool.</h1>
+        <p class="hero__sub">Complete onboarding to join campaigns.</p>
+      </div>
+      <div class="hero__actions">
+        <button class="btn btn--secondary" type="button" id="how-points">How points work</button>
+        <button class="btn btn--primary" type="button" id="start">
+          <span class="btn__glow" aria-hidden="true">
+            <span class="glow glow--5"><img src="assets/ui/btn-ellipse5.svg" alt=""></span>
+            <span class="glow glow--1"><img src="assets/ui/btn-ellipse1.svg" alt=""></span>
+            <span class="glow glow--2"><img src="assets/ui/btn-ellipse2.svg" alt=""></span>
+            <span class="glow glow--4"><img src="assets/ui/btn-ellipse4.svg" alt=""></span>
+            <span class="glow glow--6"><img src="assets/ui/btn-ellipse6.svg" alt=""></span>
+          </span>
+          <span class="btn__label">Start</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Prototype switcher between the two directions (styled like the page-header menu) -->
+    <nav class="switcher" aria-label="Background version">
+      <button class="switcher__item" type="button" data-layout="wall">1 layer</button>
+      <button class="switcher__item" type="button" data-layout="layered">Layered</button>
+      <span class="switcher__sep" aria-hidden="true"></span>
+      <button class="switcher__item" type="button" data-bg="grey">Grey</button>
+      <button class="switcher__item" type="button" data-bg="white">White</button>
+    </nav>
+
+    <!-- Prototype tuning bar: drag to try layouts (level) and how close the camera lands (zoom) -->
+    <div class="tuner" id="tuner">
+      <label class="tuner__row">
+        <span class="tuner__name">Randomizer</span>
+        <input type="range" id="tune-level" min="0" max="99" step="1" value="0">
+        <output class="tuner__val tuner__val--level" id="tune-level-val" for="tune-level">Level 0</output>
+      </label>
+      <label class="tuner__row">
+        <span class="tuner__name">Zoom</span>
+        <input type="range" id="tune-zoom" min="1" max="2" step="0.05" value="1.35">
+        <output class="tuner__val" id="tune-zoom-val" for="tune-zoom">1.35×</output>
+      </label>
+      <label class="tuner__row">
+        <span class="tuner__name">Fade-in</span>
+        <input type="range" id="tune-fade" min="0.4" max="4" step="0.1" value="1.4">
+        <output class="tuner__val" id="tune-fade-val" for="tune-fade">1.4s</output>
+      </label>
+      <button class="tuner__replay" type="button" id="tune-replay">Replay intro</button>
+    </div>
+
+    <button class="motion-toggle" type="button" id="motion-toggle" aria-pressed="false">
+      <span class="motion-toggle__icon" aria-hidden="true"></span>
+      <span class="motion-toggle__label">Pause motion</span>
+    </button>
+    <div class="hint" aria-hidden="true">Move to look around</div>
+  </main>
+
+  <script src="main.js" defer></script>
+</body>
+</html>
