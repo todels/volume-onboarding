@@ -336,11 +336,7 @@
     const r = seeded((level || PACK.seed0) * 2654435761 + 3);
     const Z = GEN.zoom;
     const fx = DESIGN.w / 2 / Z, fy = DESIGN.h / 2 / Z;
-    const keepOut = [
-      { x: 0, y: 0, w: (2 * GEN.copy.x) / Z, h: (2 * GEN.copy.y) / Z },       // the copy + buttons
-      { x: 0, y: (DESIGN.h / 2 - 44) / Z, w: 220 / Z, h: 40 / Z },           // "Move to look around"
-      { x: (-DESIGN.w / 2 + 94) / Z, y: (DESIGN.h / 2 - 44) / Z, w: 150 / Z, h: 40 / Z }, // pause
-    ];
+    const keepOut = [{ x: 0, y: 0, w: (2 * GEN.copy.x) / Z, h: (2 * GEN.copy.y) / Z }]; // the copy + buttons
     const area = (m) => m.w * m.h;
     const hits = (a, b, gap) =>
       Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap && Math.abs(a.y - b.y) < (a.h + b.h) / 2 + gap;
@@ -375,22 +371,60 @@
   const worldEl = sceneEl.closest("[data-world]");
   const hero = document.getElementById("hero");
   const startBtn = document.getElementById("start");
-  const motionBtn = document.getElementById("motion-toggle");
   const switchBtns = [...document.querySelectorAll("[data-layout]")];
 
-  let W = 0, H = 0, s = 1, kx = 1, ky = 1;
+  let W = 0, H = 0, s = 1, kx = 1, ky = 1, portrait = false, copyHalf = 170, copyHalfW = 350;
 
   const rand = (a, b) => a + Math.random() * (b - a);
   const depthScale = (z) => PERSPECTIVE / (PERSPECTIVE - z); // on-screen scale of something at depth z
 
+  // Responsive: positions stretch with the screen (kx, ky), piece sizes follow the smaller side (s).
+  // On tall screens (phones, portrait tablets) the copy fills the middle, so placeIn() moves the near and
+  // middle pieces into the space above and below it; copyHalf is the copy block's real half-height.
+  const copyEls = [document.querySelector(".hero__copy"), document.querySelector(".hero__actions")];
   function measure() {
     W = window.innerWidth;
     H = window.innerHeight;
-    // on narrow screens keep things pushed out to the edges instead of piling onto the copy
-    kx = Math.max(W / DESIGN.w, 0.44);
+    portrait = W / H < 0.9;
+    kx = W / DESIGN.w;
     ky = H / DESIGN.h;
-    s = clamp(Math.min(W / DESIGN.w, ky), 0.5, 1.35);
+    s = clamp(Math.min((W / DESIGN.w) * 1.25, ky), 0.36, 1.35);
+    const a = copyEls[0].getBoundingClientRect(), b = copyEls[1].getBoundingClientRect();
+    copyHalf = b.bottom > a.top ? (b.bottom - a.top) / 2 : 170;
+    copyHalfW = Math.max(a.width, b.width) / 2 || 350;
     document.documentElement.style.setProperty("--persp", `${PERSPECTIVE * s}px`);
+  }
+
+  // Where a piece lands on screen at rest (px from the centre, before the zoom). On tall screens the near
+  // and middle pieces keep their order from top to bottom but are spread over the bands above and below
+  // the copy; far, hazy pieces stay where they are (they may sit behind the copy).
+  //
+  // Far pieces sitting right behind the copy get nudged outwards (away from the centre) until most of
+  // each one peeks out from behind the text; `behind` is how much of it is still under the copy, and
+  // those pieces get extra blur (fit) so nothing sharp fights with the headline.
+  const BEHIND = { far: -1500, maxCover: 0.4 };
+  function placeIn(m) {
+    let sx = m.x * kx, sy = m.y * ky;
+    const w = m.w * s, h = m.w * (ASPECT[m.t] || 1) * s;
+    if (portrait && m.z > BEHIND.far) {
+      const half = H / 2 / GEN.zoom;
+      const band = copyHalf / GEN.zoom + h / 2 + 14;
+      const t = clamp(Math.abs(m.y) / (DESIGN.h / 2), 0, 1.2);
+      sy = (m.y < 0 ? -1 : 1) * (band + t * Math.max(0, half - band));
+    }
+    const cw = copyHalfW / GEN.zoom, ch = copyHalf / GEN.zoom;
+    const cover = (x, y) =>
+      (Math.max(0, Math.min(x + w / 2, cw) - Math.max(x - w / 2, -cw)) *
+       Math.max(0, Math.min(y + h / 2, ch) - Math.max(y - h / 2, -ch))) / (w * h);
+    let behind = cover(sx, sy);
+    if (m.z <= BEHIND.far && behind > BEHIND.maxCover) {
+      if (Math.hypot(sx, sy) < 1) sy = m.y < 0 ? -1 : 1;
+      for (let i = 0; i < 40 && behind > BEHIND.maxCover; i++) {
+        sx *= 1.05; sy *= 1.05;
+        behind = cover(sx, sy);
+      }
+    }
+    return { sx, sy, behind };
   }
 
   // Idle float: straight up and down only (no rotation, stays on its plane)
@@ -402,7 +436,8 @@
   // Layered: place something so that at rest it lands at (x, y) design px on screen, at depth z
   function inField(m) {
     const f = depthScale(m.z) * s;
-    return { ...m, wx: (m.x * kx) / f, wy: (m.y * ky) / f, ry: 0 };
+    const { sx, sy, behind } = placeIn(m);
+    return { ...m, wx: sx / f, wy: sy / f, ry: 0, behind };
   }
 
   // 1 layer: find the spot on the curved wall that lands at (x, y) on screen. The wall is a cylinder
@@ -428,34 +463,52 @@
   // Depth haze: the further back, the more it melts into the background
   function depthLook(z) {
     const o = clamp(1 - (-z - 500) / 2600, 0.42, 1);
-    const blur = clamp((-z - 1000) / 700, 0, 1.8);
-    return `--o:${o.toFixed(2)};${blur > 0.05 ? `--filter:blur(${blur.toFixed(2)}px);` : ""}`;
+    return `--o:${o.toFixed(2)};`;
   }
 
-  function node(html, { wx, wy, z, ry, w, flat, delay }) {
+  // Depth of field, like a real lens focused on the middle of the field. A piece's blur is its circle
+  // of confusion, which grows with |1 - focus distance / its distance|: pieces between the camera and
+  // the focus go soft fast, pieces behind it soften slowly and level off. There's a small band around
+  // the focus that stays sharp, as with a real lens. Measured on screen (design px), so a big near card
+  // and a small far tile with the same blur look equally out of focus.
+  const DOF = { focus: -900, sharp: 0.1, strength: 9, max: 4, behind: 3 }; // behind: extra px under the copy
+  function dofBlur(z) {
+    const dist = PERSPECTIVE - z, focus = PERSPECTIVE - DOF.focus;
+    return clamp((Math.abs(1 - focus / dist) - DOF.sharp) * DOF.strength, 0, DOF.max);
+  }
+
+  function node(html, { wx, wy, z, ry, w, flat, delay, behind = 0 }) {
     const turn = ry ? ` rotateY(${ry.toFixed(2)}deg)` : "";
-    const look = flat ? "--o:1;" : depthLook(z); // the wall is one surface: no depth haze across it
+    const look = flat ? "--o:1;" : depthLook(z); // the wall is one surface: no depth haze / focus across it
     return `<div class="node" style="transform:translate3d(${wx.toFixed(1)}px,${wy.toFixed(1)}px,${z.toFixed(1)}px)${turn}">` +
-      `<div class="bob" style="${bobVars()}"><div class="face" data-w="${w}" data-z="${z.toFixed(1)}" style="--d:${delay.toFixed(2)}s;${look}">${html}</div></div></div>`;
+      `<div class="bob" style="${bobVars()}"><div class="face"${flat ? "" : " data-dof"}${behind > 0.02 ? ` data-behind="${behind.toFixed(2)}"` : ""} data-w="${w}" data-z="${z.toFixed(1)}" style="--d:${delay.toFixed(2)}s;${look}">${html}</div></div></div>`;
   }
 
-  // Scale every face so it looks exactly w px wide at its depth (re-run once fonts are in)
+  // Scale every face so it looks exactly w px wide at its depth (re-run once fonts are in), and set its
+  // depth-of-field blur. The blur is drawn before the face is scaled into place, so it's divided by that
+  // scale (on-screen width / natural width) to come out at the intended size on screen.
   function fit() {
     root.classList.add("is-measuring");
     for (const f of sceneEl.querySelectorAll(".face")) {
       const ow = f.offsetWidth || 1;
-      f.style.setProperty("--sc", (Number(f.dataset.w) / (ow * depthScale(Number(f.dataset.z)))).toFixed(4));
+      const w = Number(f.dataset.w), z = Number(f.dataset.z);
+      f.style.setProperty("--sc", (w / (ow * depthScale(z))).toFixed(4));
+      if (f.hasAttribute("data-dof")) {
+        const px = dofBlur(z) + (f.hasAttribute("data-behind") ? DOF.behind : 0);
+        const local = (px * ow) / (w * view.zoom);
+        if (local > 0.05) f.style.setProperty("--filter", `blur(${local.toFixed(2)}px)`);
+        else f.style.removeProperty("--filter");
+      }
     }
     void sceneEl.offsetWidth;
     root.classList.remove("is-measuring");
   }
 
   function buildScene() {
-    const narrow = W < 760;
     const deep = layout === "layered";
     const base = (deep ? FIELD : FLAT).map((m) => (m.t === "pic" ? { ...m, w: Math.round(m.w * PFP_SCALE) } : m));
     const list = deep ? scatter(base, view.level, true).map(inField) : packWall(base, view.level).map(onWall);
-    const items = list.filter((m) => !(narrow && Math.abs(m.y) < 230 && m.z > -1500));
+    const items = list;
     // reveal order: the deep field assembles back to front, the wall blooms out from the centre
     const key = layout === "wall" ? (m) => Math.hypot(m.x, m.y) : (m) => m.z;
     const order = [...items].sort((a, b) => key(a) - key(b));
@@ -551,14 +604,6 @@
   });
   root.addEventListener("pointerleave", () => { cam.tx = 0; cam.ty = 0; });
 
-  function setPaused(v) {
-    paused = v;
-    root.classList.toggle("is-paused", v);
-    motionBtn.setAttribute("aria-pressed", String(v));
-    motionBtn.querySelector(".motion-toggle__label").textContent = v ? "Play motion" : "Pause motion";
-  }
-  motionBtn.addEventListener("click", () => setPaused(!paused));
-
   // Clear the scene quickly, optionally change something, then play the intro again
   let switching = false;
   function replay(change) {
@@ -642,20 +687,20 @@
   document.getElementById("tune-replay").addEventListener("click", () => replay());
   paintTuner();
 
-  // Background version: grey (Figma) or white (?bg=white)
+  // Background: white (default) or the grey from Figma (?bg=grey)
   const bgBtns = [...document.querySelectorAll("[data-bg]")].filter((el) => el.tagName === "BUTTON");
   function setBg(bg) {
-    if (bg === "white") document.documentElement.dataset.bg = "white";
+    if (bg === "grey") document.documentElement.dataset.bg = "grey";
     else delete document.documentElement.dataset.bg;
     bgBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bg === bg)));
   }
   bgBtns.forEach((btn) => btn.addEventListener("click", () => {
     setBg(btn.dataset.bg);
     const url = new URL(location.href);
-    if (btn.dataset.bg === "white") url.searchParams.set("bg", "white"); else url.searchParams.delete("bg");
+    if (btn.dataset.bg === "grey") url.searchParams.set("bg", "grey"); else url.searchParams.delete("bg");
     history.replaceState(null, "", url);
   }));
-  setBg(query.get("bg") === "white" ? "white" : "grey");
+  setBg(query.get("bg") === "grey" ? "grey" : "white");
 
   // Start → dive through the scene. Hook for step 2: listen for "volume:onboarding-start".
   startBtn.addEventListener("click", () => {
@@ -681,11 +726,11 @@
   // ---------------------------------------------------------------- boot
   root.classList.toggle("is-tuning", tuning);
   build();
-  setPaused(reducedMotion);
+  root.classList.toggle("is-paused", paused); // reduced motion (OS setting): no float, no idle drift
   requestAnimationFrame(tick);
 
   const reveal = () => {
-    fit();
+    build(); // again now the fonts are in, so the copy's real height is used
     requestAnimationFrame(() => requestAnimationFrame(() => {
       root.classList.add("is-ready");
       cam.introStart = performance.now();
