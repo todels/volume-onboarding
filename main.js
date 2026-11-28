@@ -725,6 +725,7 @@
 
   // ---------------------------------------------------------------- boot
   root.classList.toggle("is-tuning", tuning);
+  root.classList.toggle("is-scene-only", query.has("scene")); // ?scene: just the background, no copy or buttons
   build();
   root.classList.toggle("is-paused", paused); // reduced motion (OS setting): no float, no idle drift
   requestAnimationFrame(tick);

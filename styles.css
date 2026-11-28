@@ -403,6 +403,10 @@ button { font: inherit; color: inherit; }
 .tuner__replay:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .is-leaving .tuner { opacity: 0; }
 
+/* ?scene: only the background. The copy is hidden but keeps its space, so the scene is laid out the same */
+.is-scene-only .hero { visibility: hidden; pointer-events: none; }
+.is-scene-only .hero__actions { pointer-events: none; }
+
 /* Prototype controls only show with ?tune in the URL */
 .onboarding:not(.is-tuning) .tuner,
 .onboarding:not(.is-tuning) .switcher { display: none; }
